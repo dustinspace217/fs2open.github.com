@@ -2,6 +2,7 @@
 #include "globalincs/globals.h"
 #include "graphics/2d.h"
 #include "graphics/generic.h"
+#include "graphics/util/pixel_swizzle.h"
 #define BMPMAN_INTERNAL
 #include "bmpman/bm_internal.h"
 #ifdef _WIN32
@@ -174,9 +175,9 @@ static void eff_stream_drop(generic_anim* ga, bool owned)
 	ga->type = BM_TYPE_NONE;
 }
 
-// Loaders keep a frame at its file depth whatever was asked for, so a 24 bpp frame gains alpha for a 32 bpp stream and
-// color folds to luminance for an 8 bpp HUD-color stream (the OpenGL update path's formula). False means nothing was
-// copied: no lock, a compressed payload (a DDS decoded on read is recorded as uncompressed), another size or depth.
+// Loaders keep a frame at its file depth whatever was asked for, so it is converted to the stream's: 32 bpp, or 8 bpp
+// luminance for a HUD-color stream (the OpenGL update path's formula). False means nothing was copied: no lock, a
+// compressed payload (a DDS decoded on read is recorded as uncompressed), another size or an unknown depth.
 static bool eff_copy_frame(const generic_anim* ga, int handle, const bitmap* bmp, int bpp)
 {
 	if (bmp == nullptr || bmp->data == 0 || bm_is_compressed(handle) || bmp->w != ga->width || bmp->h != ga->height) {
@@ -184,32 +185,52 @@ static bool eff_copy_frame(const generic_anim* ga, int handle, const bitmap* bmp
 	}
 	auto src = reinterpret_cast<const ubyte*>(bmp->data);
 	size_t pixels = static_cast<size_t>(ga->width) * ga->height;
-	int src_bytes = bmp->bpp / 8;
 	if (bmp->bpp == bpp) {
-		memcpy(ga->buffer, src, pixels * src_bytes);
+		memcpy(ga->buffer, src, pixels * (bpp / 8));
 		return true;
 	}
-	if (bpp == 32 && bmp->bpp == 24) {
-		for (size_t px = 0; px < pixels; px++) {
-			ga->buffer[px * 4] = src[px * 3];
-			ga->buffer[px * 4 + 1] = src[px * 3 + 1];
-			ga->buffer[px * 4 + 2] = src[px * 3 + 2];
-			ga->buffer[px * 4 + 3] = 255;
-		}
-		return true;
+
+	SCP_vector<ubyte> scratch;
+	ubyte* bgra = ga->buffer;
+	if (bpp == 8) {
+		scratch.resize(pixels * 4);
+		bgra = scratch.data();
 	}
-	if (bpp == 8 && (bmp->bpp == 24 || bmp->bpp == 32)) {
-		for (size_t px = 0; px < pixels; px++) {
-			int luminance = src[px * src_bytes] + src[px * src_bytes + 1] + src[px * src_bytes + 2];
-			auto value = static_cast<ubyte>(luminance / 3);
-			if (src_bytes == 4) {
-				value = static_cast<ubyte>((luminance / 3) * (src[px * 4 + 3] / 255.0f));
+
+	switch (bmp->bpp) {
+	case 8:
+		graphics::util::expand_R8_to_RGBA(src, bgra, pixels);
+		break;
+	case 16:
+		if (bm_get_type(handle) == BM_TYPE_PNG) {
+			// gray and alpha, a byte each
+			for (size_t px = 0; px < pixels; px++) {
+				memset(&bgra[px * 4], src[px * 2], 3);
+				bgra[px * 4 + 3] = src[px * 2 + 1];
 			}
-			ga->buffer[px] = value;
+		} else {
+			graphics::util::convert_BGRA1555_REV_to_RGBA8888(reinterpret_cast<const uint16_t*>(src), bgra, pixels);
+			// the same red and blue swap turns RGBA back into BGRA
+			graphics::util::swizzle_bgra_to_rgba(bgra, pixels);
 		}
-		return true;
+		break;
+	case 24:
+		graphics::util::expand_BGR_to_BGRA(src, bgra, pixels);
+		break;
+	case 32:
+		memcpy(bgra, src, pixels * 4);
+		break;
+	default:
+		return false;
 	}
-	return false;
+
+	if (bpp == 8) {
+		for (size_t px = 0; px < pixels; px++) {
+			int luminance = (bgra[px * 4] + bgra[px * 4 + 1] + bgra[px * 4 + 2]) / 3;
+			ga->buffer[px] = static_cast<ubyte>(luminance * (bgra[px * 4 + 3] / 255.0f));
+		}
+	}
+	return true;
 }
 
 int generic_anim_stream(generic_anim *ga, const bool cache)
@@ -482,6 +503,9 @@ void generic_anim_unload(generic_anim *ga)
 void generic_render_eff_stream(generic_anim *ga)
 {
 	if(ga->current_frame == ga->previous_frame)
+		return;
+	// the second frame's file was missing when the stream started
+	if (ga->eff.next_frame < 0)
 		return;
 	ubyte bpp = 32;
 	if(ga->use_hud_color)

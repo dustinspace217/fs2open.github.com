@@ -199,6 +199,50 @@ TEST_F(GenericAnimStreamTest, eff_stream_expands_rgb_frames_to_32_bit) {
 	generic_anim_unload(&ga);
 }
 
+// frames of every depth a loader can return reach both kinds of stream: 32 bpp, and 8 bpp luminance for HUD color
+TEST_F(GenericAnimStreamTest, eff_stream_converts_16_bit_and_grayscale_frames) {
+	struct frame {
+		const char* file;
+		int file_bpp;
+		ubyte bgra[4];
+		ubyte luminance;
+	};
+	struct stream {
+		const char* name;
+		frame frames[2];
+	};
+	const stream streams[] = {
+		{"streamdds16", {{"streamdds16_0000", 16, {0, 0, 255, 255}, 85}, {"streamdds16_0001", 16, {255, 0, 0, 255}, 85}}},
+		{"streamgray", {{"streamgray_0000", 8, {64, 64, 64, 255}, 64}, {"streamgray_0001", 8, {200, 200, 200, 255}, 200}}},
+		{"streamgraya", {{"streamgraya_0000", 16, {100, 100, 100, 255}, 100}, {"streamgraya_0001", 16, {200, 200, 200, 128}, 100}}},
+	};
+
+	for (const auto& s : streams) {
+		for (bool hud_color : {false, true}) {
+			generic_anim ga;
+			generic_anim_init(&ga, s.name);
+			ga.use_hud_color = hud_color;
+			ASSERT_EQ(0, generic_anim_stream(&ga)) << s.name;
+
+			for (int i = 0; i < 2; i++) {
+				if (i == 1) {
+					generic_anim_render(&ga, 0.15f, 0, 0);
+					ASSERT_EQ(1, ga.current_frame);
+				}
+				int bpp = 0;
+				frame_raw(s.frames[i].file, &bpp);
+				ASSERT_EQ(s.frames[i].file_bpp, bpp) << s.frames[i].file;
+				if (hud_color) {
+					EXPECT_EQ(s.frames[i].luminance, ga.buffer[0]) << s.frames[i].file;
+				} else {
+					EXPECT_EQ(0, memcmp(ga.buffer, s.frames[i].bgra, 4)) << s.frames[i].file;
+				}
+			}
+			generic_anim_unload(&ga);
+		}
+	}
+}
+
 // a HUD-color stream draws through an 8 bpp AABITMAP; the frame's color is folded to luminance the way the OpenGL
 // update path did for the old file bitmap (mean of the three color channels, scaled by alpha)
 TEST_F(GenericAnimStreamTest, eff_stream_hud_color_stream_holds_8_bit_luminance) {
@@ -276,9 +320,7 @@ TEST_F(GenericAnimStreamTest, eff_stream_fails_cleanly_when_frame_zero_is_corrup
 	EXPECT_FALSE(bm_is_valid(handle));
 }
 
-// streamsize_0001.png is 4x4 where frame 0 is 8x8: a frame of another size is not copied into the 8x8 buffer. The
-// smaller direction is used on purpose: bm_reload keeps the slot's first-file size, so a BIGGER later frame overflows
-// inside the loader before this code runs (scp-fs2open #7883, a bmpman guard), which no check here can prevent
+// streamsize_0001.png is 4x4 where frame 0 is 8x8: a frame of another size is not copied into the 8x8 buffer
 TEST_F(GenericAnimStreamTest, eff_stream_skips_a_frame_of_another_size) {
 	generic_anim ga;
 	generic_anim_init(&ga, "streamsize");
@@ -382,7 +424,7 @@ TEST_F(GenericAnimStreamTest, eff_stream_restart_at_another_depth_balances_the_n
 	generic_anim_unload(&ga);
 }
 
-// bm_lock's failure path already drops the stream's load of frame 0; another owner's load of the same file must survive
+// a stream that fails on frame 0 must not release another owner's load of the same file
 TEST_F(GenericAnimStreamTest, eff_stream_failure_keeps_another_owners_load_of_frame_zero) {
 	int shared = bm_load("streambad_0000");
 	ASSERT_TRUE(shared >= 0);
@@ -553,8 +595,7 @@ TEST_F(GenericAnimStreamTest, eff_stream_uploads_once_per_advance_and_on_a_kept_
 	gr_screen.gf_update_texture = saved_update;
 }
 
-// two streams of one EFF must not share a next-frame slot: with a shared slot the first stream's unload frees it (the
-// per-frame unload has already taken both loads to zero) and the second stream's next bm_reload fails, freezing it
+// two streams of one EFF must not share a next-frame slot: the first stream's unload would free it and freeze the second
 TEST_F(GenericAnimStreamTest, eff_stream_next_frame_slot_is_private_to_each_stream) {
 	generic_anim first;
 	generic_anim_init(&first, "streamtest");
