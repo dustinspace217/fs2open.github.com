@@ -190,38 +190,40 @@ static bool eff_copy_frame(const generic_anim* ga, int handle, const bitmap* bmp
 		return true;
 	}
 
+	// a 32 bpp frame is read where it is; any other is widened first, into the buffer or, for a HUD-color stream, aside
 	SCP_vector<ubyte> scratch;
-	ubyte* bgra = ga->buffer;
-	if (bpp == 8) {
-		scratch.resize(pixels * 4);
-		bgra = scratch.data();
-	}
-
-	switch (bmp->bpp) {
-	case 8:
-		graphics::util::expand_R8_to_RGBA(src, bgra, pixels);
-		break;
-	case 16:
-		if (bm_get_type(handle) == BM_TYPE_PNG) {
-			// gray and alpha, a byte each
-			for (size_t px = 0; px < pixels; px++) {
-				memset(&bgra[px * 4], src[px * 2], 3);
-				bgra[px * 4 + 3] = src[px * 2 + 1];
-			}
-		} else {
-			graphics::util::convert_BGRA1555_REV_to_RGBA8888(reinterpret_cast<const uint16_t*>(src), bgra, pixels);
-			// the same red and blue swap turns RGBA back into BGRA
-			graphics::util::swizzle_bgra_to_rgba(bgra, pixels);
+	const ubyte* bgra = src;
+	if (bmp->bpp != 32) {
+		ubyte* wide = ga->buffer;
+		if (bpp == 8) {
+			scratch.resize(pixels * 4);
+			wide = scratch.data();
 		}
-		break;
-	case 24:
-		graphics::util::expand_BGR_to_BGRA(src, bgra, pixels);
-		break;
-	case 32:
-		memcpy(bgra, src, pixels * 4);
-		break;
-	default:
-		return false;
+
+		switch (bmp->bpp) {
+		case 8:
+			graphics::util::expand_R8_to_RGBA(src, wide, pixels);
+			break;
+		case 16:
+			if (bm_get_type(handle) == BM_TYPE_PNG) {
+				// a 16 bpp PNG is gray plus alpha
+				for (size_t px = 0; px < pixels; px++) {
+					memset(&wide[px * 4], src[px * 2], 3);
+					wide[px * 4 + 3] = src[px * 2 + 1];
+				}
+			} else {
+				graphics::util::convert_BGRA1555_REV_to_RGBA8888(reinterpret_cast<const uint16_t*>(src), wide, pixels);
+				// the same red and blue swap turns RGBA back into BGRA
+				graphics::util::swizzle_bgra_to_rgba(wide, pixels);
+			}
+			break;
+		case 24:
+			graphics::util::expand_BGR_to_BGRA(src, wide, pixels);
+			break;
+		default:
+			return false;
+		}
+		bgra = wide;
 	}
 
 	if (bpp == 8) {
@@ -403,6 +405,9 @@ int generic_anim_stream(generic_anim *ga, const bool cache)
 		// private for the same reason as frame 0: bm_reload renames this slot every advance, and a second stream of the
 		// file would otherwise share it and lose it when the first stream unloads
 		ga->eff.next_frame = bm_load_duplicate(frame_name);
+		if (ga->eff.next_frame < 0) {
+			mprintf(("eff stream %s: frame 1 is missing, the stream stays on its first frame\n", ga->filename));
+		}
 		ga->previous_frame = 0;
 	}
 

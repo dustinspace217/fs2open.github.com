@@ -199,22 +199,26 @@ TEST_F(GenericAnimStreamTest, eff_stream_expands_rgb_frames_to_32_bit) {
 	generic_anim_unload(&ga);
 }
 
-// frames of every depth a loader can return reach both kinds of stream: 32 bpp, and 8 bpp luminance for HUD color
+// 16-bit and grayscale frames reach both kinds of stream: 32 bpp, and 8 bpp luminance for HUD color
 TEST_F(GenericAnimStreamTest, eff_stream_converts_16_bit_and_grayscale_frames) {
 	struct frame {
 		const char* file;
 		int file_bpp;
-		ubyte bgra[4];
-		ubyte luminance;
+		// the fixtures are 4x4; each half of a frame is one color
+		ubyte bgra[2][4];
+		ubyte luminance[2];
 	};
 	struct stream {
 		const char* name;
 		frame frames[2];
 	};
 	const stream streams[] = {
-		{"streamdds16", {{"streamdds16_0000", 16, {0, 0, 255, 255}, 85}, {"streamdds16_0001", 16, {255, 0, 0, 255}, 85}}},
-		{"streamgray", {{"streamgray_0000", 8, {64, 64, 64, 255}, 64}, {"streamgray_0001", 8, {200, 200, 200, 255}, 200}}},
-		{"streamgraya", {{"streamgraya_0000", 16, {100, 100, 100, 255}, 100}, {"streamgraya_0001", 16, {200, 200, 200, 128}, 100}}},
+		{"streamdds16", {{"streamdds16_0000", 16, {{0, 0, 255, 255}, {0, 0, 255, 255}}, {85, 85}},
+							{"streamdds16_0001", 16, {{255, 0, 0, 255}, {255, 0, 255, 255}}, {85, 170}}}},
+		{"streamgray", {{"streamgray_0000", 8, {{64, 64, 64, 255}, {64, 64, 64, 255}}, {64, 64}},
+						   {"streamgray_0001", 8, {{200, 200, 200, 255}, {200, 200, 200, 255}}, {200, 200}}}},
+		{"streamgraya", {{"streamgraya_0000", 16, {{100, 100, 100, 255}, {100, 100, 100, 255}}, {100, 100}},
+							{"streamgraya_0001", 16, {{200, 200, 200, 128}, {200, 200, 200, 128}}, {100, 100}}}},
 	};
 
 	for (const auto& s : streams) {
@@ -232,15 +236,30 @@ TEST_F(GenericAnimStreamTest, eff_stream_converts_16_bit_and_grayscale_frames) {
 				int bpp = 0;
 				frame_raw(s.frames[i].file, &bpp);
 				ASSERT_EQ(s.frames[i].file_bpp, bpp) << s.frames[i].file;
-				if (hud_color) {
-					EXPECT_EQ(s.frames[i].luminance, ga.buffer[0]) << s.frames[i].file;
-				} else {
-					EXPECT_EQ(0, memcmp(ga.buffer, s.frames[i].bgra, 4)) << s.frames[i].file;
+				for (int px = 0; px < 16; px++) {
+					int half = px / 8;
+					if (hud_color) {
+						EXPECT_EQ(s.frames[i].luminance[half], ga.buffer[px]) << s.frames[i].file << " pixel " << px;
+					} else {
+						EXPECT_EQ(0, memcmp(&ga.buffer[px * 4], s.frames[i].bgra[half], 4))
+							<< s.frames[i].file << " pixel " << px;
+					}
 				}
 			}
 			generic_anim_unload(&ga);
 		}
 	}
+}
+
+// streamshort.eff declares two frames and only the first file exists: master read slot -1 on the first advance
+TEST_F(GenericAnimStreamTest, eff_stream_with_a_missing_second_frame_stays_on_its_first) {
+	generic_anim ga;
+	generic_anim_init(&ga, "streamshort");
+	ASSERT_EQ(0, generic_anim_stream(&ga));
+	auto frame0 = frame_pixels("streamshort_0000");
+	generic_anim_render(&ga, 0.15f, 0, 0);
+	EXPECT_EQ(0, memcmp(ga.buffer, frame0.data(), frame0.size()));
+	generic_anim_unload(&ga);
 }
 
 // a HUD-color stream draws through an 8 bpp AABITMAP; the frame's color is folded to luminance the way the OpenGL
