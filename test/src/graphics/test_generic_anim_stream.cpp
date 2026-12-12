@@ -236,6 +236,7 @@ TEST_F(GenericAnimStreamTest, eff_stream_converts_16_bit_and_grayscale_frames) {
 				int bpp = 0;
 				frame_raw(s.frames[i].file, &bpp);
 				ASSERT_EQ(s.frames[i].file_bpp, bpp) << s.frames[i].file;
+				ASSERT_EQ(16, ga.width * ga.height) << s.name;
 				for (int px = 0; px < 16; px++) {
 					int half = px / 8;
 					if (hud_color) {
@@ -251,13 +252,16 @@ TEST_F(GenericAnimStreamTest, eff_stream_converts_16_bit_and_grayscale_frames) {
 	}
 }
 
-// streamshort.eff declares two frames and only the first file exists: master read slot -1 on the first advance
+// streamshort.eff declares two frames and only the first file exists: an advance must not reload slot -1
 TEST_F(GenericAnimStreamTest, eff_stream_with_a_missing_second_frame_stays_on_its_first) {
 	generic_anim ga;
 	generic_anim_init(&ga, "streamshort");
 	ASSERT_EQ(0, generic_anim_stream(&ga));
+	EXPECT_LT(ga.eff.next_frame, 0);
 	auto frame0 = frame_pixels("streamshort_0000");
+	ASSERT_FALSE(frame0.empty());
 	generic_anim_render(&ga, 0.15f, 0, 0);
+	EXPECT_EQ(1, ga.current_frame);
 	EXPECT_EQ(0, memcmp(ga.buffer, frame0.data(), frame0.size()));
 	generic_anim_unload(&ga);
 }

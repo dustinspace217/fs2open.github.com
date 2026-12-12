@@ -405,7 +405,7 @@ int generic_anim_stream(generic_anim *ga, const bool cache)
 		// private for the same reason as frame 0: bm_reload renames this slot every advance, and a second stream of the
 		// file would otherwise share it and lose it when the first stream unloads
 		ga->eff.next_frame = bm_load_duplicate(frame_name);
-		if (ga->eff.next_frame < 0) {
+		if (ga->eff.next_frame < 0 && ga->num_frames > 1) {
 			mprintf(("eff stream %s: frame 1 is missing, the stream stays on its first frame\n", ga->filename));
 		}
 		ga->previous_frame = 0;
