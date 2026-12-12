@@ -73,7 +73,7 @@ public:
 //   A timestamp of 2 or more corresponds to that value of the timestamp timer
 // See also the implementation of timestamp(int).  Also be careful not to confuse these values
 // with the deltas; timestamp(-1) returns 0 and timestamp(0) returns 1.  But timestamp(1)
-// returns the current value of timestamp_ms() plus 1 millisecond.  To add further confusion,
+// returns the current value of legacy_timestamp_ms() plus 1 millisecond.  To add further confusion,
 // legacy code often used -1 rather than 0 to indicate an invalid timestamp.
 
 
