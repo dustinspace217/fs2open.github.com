@@ -1,0 +1,42 @@
+name: Diagnose 8236 Mac Ogg seek crash
+
+on:
+  push:
+    branches: [diag/8236-mac-lldb]
+
+jobs:
+  mac_lldb:
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Release, Debug]
+    name: Mac arm64 lldb
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          fetch-depth: 0
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Configure CMake
+        env:
+          CONFIGURATION: ${{ matrix.configuration }}
+          COMPILER: clang
+          ARCHITECTURE: arm64
+          JOB_CMAKE_OPTIONS: ""
+        run: $GITHUB_WORKSPACE/ci/linux/configure_cmake.sh
+      - name: Compile unit tests
+        working-directory: ./build
+        run: ninja unittests
+      - name: Backtrace of the Ogg seek test
+        working-directory: ./build
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          uname -m
+          lldb --batch -o run -o bt -o 'frame variable' -o 'register read' -o 'disassemble --pc --count 12' -o 'image list' -k 'bt all' -k quit -- ./bin/unittests --gtest_filter='FFmpegSeekTest.ogg_seek*' 2>&1 | tee lldb.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lldb-${{ matrix.configuration }}
+          path: build/lldb.txt
