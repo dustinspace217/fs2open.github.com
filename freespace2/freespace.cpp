@@ -8327,7 +8327,6 @@ int main(int argc, char *argv[])
 
 	crashdump::installCrashHandler();
 	memory::install_new_handler();
-	{ volatile size_t probe_size = SIZE_MAX / 2; auto probe = new char[probe_size]; (void)probe; } // PROBE ONLY
 
 #ifdef WIN32
 #ifndef __MINGW32__
@@ -8346,6 +8345,7 @@ int main(int argc, char *argv[])
 	::CoInitialize(nullptr);
 
 	SCP_mspdbcs_Initialise();
+	{ volatile size_t probe_size = SIZE_MAX / 2; auto probe = new char[probe_size]; (void)probe; } // PROBE ONLY
 
 	bool keep_stdout = false;
 	char envbuf[2];
