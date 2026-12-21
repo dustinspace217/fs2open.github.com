@@ -1,6 +1,6 @@
 # One-off probe for the new-handler PR: which handler a failed "new" reaches under MSVC, with and without MFC.
 # Every step ends in success on purpose; the answers are in the step output.
-name: Probe new handler (MSVC, MFC)
+name: Probe new handler under MSVC and MFC
 
 on:
   push:
