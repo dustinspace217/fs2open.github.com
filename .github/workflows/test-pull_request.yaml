@@ -1,6 +1,9 @@
 name: Check a pull request
 
-on: [pull_request]
+on:
+  pull_request:
+  push:
+    branches: ["ci-test/**"]
 
 jobs:
   build_linux:
