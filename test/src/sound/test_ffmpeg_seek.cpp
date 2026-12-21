@@ -5,6 +5,9 @@
 #include <sound/ffmpeg/FFmpegWaveFile.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 
 class FFmpegSeekTest : public test::FSTestFixture {
   public:
@@ -57,6 +60,23 @@ class FFmpegSeekTest : public test::FSTestFixture {
 			ASSERT_LT(offset, all.size());
 			const auto got = read(sought, 8192);
 			ASSERT_EQ(got.size(), std::min<size_t>(8192, all.size() - offset));
+			{
+				// CI TEST ONLY: where and how the sought samples differ from the straight read
+				size_t first = got.size();
+				int maxdiff = 0;
+				for (size_t b = 0; b + 1 < got.size(); b += 2) {
+					const int a = static_cast<int16_t>(got[b] | (got[b + 1] << 8));
+					const int c = static_cast<int16_t>(all[offset + b] | (all[offset + b + 1] << 8));
+					if (a != c && first == got.size()) first = b;
+					maxdiff = std::max(maxdiff, std::abs(a - c));
+				}
+				int shift = -1;
+				for (int sft = -4096; sft <= 4096 && shift < 0; sft += static_cast<int>(frame)) {
+					if (static_cast<long>(offset) + sft < 0 || offset + sft + got.size() > all.size()) continue;
+					if (std::equal(got.begin(), got.end(), all.begin() + offset + sft)) shift = sft + 100000;
+				}
+				printf("SEEKDIAG %s target %.4f bytes %zu first-diff-byte %zu max-sample-diff %d exact-match-at-shift %d\n", filename, target, got.size(), first, maxdiff, shift < 0 ? -1 : shift - 100000);
+			}
 			EXPECT_TRUE(std::equal(got.begin(), got.end(), all.begin() + offset));
 		}
 	}
