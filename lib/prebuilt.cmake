@@ -61,6 +61,10 @@ function(get_prebuilt_path OUT_VAR)
         set(PREBUILT_CACHE_KEY "${TAG_NAME}/${ANDROID_ABI}/${PREBUILT_SHA256}")
     else()
         set(DOWNLOAD_URL "https://github.com/scp-fs2open/scp-prebuilt/releases/download/${TAG_NAME}/${FILENAME}")
+        if(PLATFORM_MAC) # CI TEST ONLY: macOS package with FFmpeg 6.1.7
+            set(DOWNLOAD_URL "https://github.com/dustinspace217/scp-prebuilt/releases/download/bin-ffmpeg617-test/bin-mac.tar.gz")
+            set(PREBUILT_CACHE_KEY "ffmpeg617-test")
+        endif()
     endif()
 
     if (IS_DIRECTORY "${PREBUILT_LIB_DIR}")
