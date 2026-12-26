@@ -143,6 +143,7 @@ int jpeg_read_header(const char *real_filename, CFILE *img_cfp, int *w, int *h, 
 
 	// libjpeg has no conversion from CMYK to RGB
 	if (jpeg_info.out_color_space == JCS_CMYK) {
+		mprintf(("jpgutils: '%s' is a CMYK image, which isn't supported\n", real_filename));
 		Jpeg_Set_Error(JPEG_ERROR_READING);
 	}
 
@@ -294,14 +295,13 @@ boolean jpeg_cf_fill_input_buffer(j_decompress_ptr cinfo)
 	if (nbytes <= 0) {
 		if (src->start_of_file) {	// Treat empty input file as fatal error
 			Jpeg_Set_Error(JPEG_ERROR_READING);
+			return FALSE;
 		}
 
-		// Insert a fake EOI marker
+		// Insert a fake EOI marker, so a file that was cut off ends here
 		src->buffer[0] = (JOCTET) 0xFF;
 		src->buffer[1] = (JOCTET) JPEG_EOI;
 		nbytes = 2;
-
-		return FALSE;
 	}
 
 	src->pub.next_input_byte = src->buffer;

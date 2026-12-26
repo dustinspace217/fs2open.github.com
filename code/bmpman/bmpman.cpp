@@ -1810,6 +1810,9 @@ int bm_load_animation(const char *real_filename, int *nframes, int *fps, int *ke
 			entry->info.ani.eff.type = eff_type;
 			sprintf_safe(entry->info.ani.eff.filename, "%s_%.4d", clean_name, i);
 
+			// frames can differ in size, and only some formats fill this in
+			img_size = 0;
+
 			// bm_load_info() returns non-0 on failure
 			if (bm_load_info(eff_type, entry->info.ani.eff.filename,
 							 nullptr, &anim_width, &anim_height, &bpp, &c_type, &mm_lvl, &img_size)) {
