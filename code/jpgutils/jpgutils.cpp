@@ -139,7 +139,10 @@ int jpeg_read_header(const char *real_filename, CFILE *img_cfp, int *w, int *h, 
 	// setup to read data via CFILE
 	jpeg_cfile_src(&jpeg_info, jpeg_file);
 
-	jpeg_read_header(&jpeg_info, TRUE);
+	// FALSE, because a file that ends before its size is given would otherwise stop the game
+	if (jpeg_read_header(&jpeg_info, FALSE) != JPEG_HEADER_OK) {
+		Jpeg_Set_Error(JPEG_ERROR_READING);
+	}
 
 	// libjpeg has no conversion from CMYK to RGB
 	if (jpeg_info.out_color_space == JCS_CMYK) {
