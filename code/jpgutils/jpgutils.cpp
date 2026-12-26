@@ -141,10 +141,16 @@ int jpeg_read_header(const char *real_filename, CFILE *img_cfp, int *w, int *h, 
 
 	jpeg_read_header(&jpeg_info, TRUE);
 
+	// libjpeg has no conversion from CMYK to RGB
+	if (jpeg_info.out_color_space == JCS_CMYK) {
+		Jpeg_Set_Error(JPEG_ERROR_READING);
+	}
+
 	// send the info back out
 	if (w) *w = jpeg_info.image_width;
 	if (h) *h = jpeg_info.image_height;
-	if (bpp) *bpp = (jpeg_info.num_components * 8);
+	// jpeg_read_bitmap() always writes three bytes per pixel, even for a grayscale file
+	if (bpp) *bpp = 24;
 
 	// cleanup
 	jpeg_destroy_decompress(&jpeg_info);
@@ -204,6 +210,9 @@ int jpeg_read_bitmap(const char *real_filename, ubyte *image_data, ubyte * /*pal
 
 		jpeg_read_header(&jpeg_info, TRUE);
 
+		// makes libjpeg expand a grayscale file to three components
+		jpeg_info.out_color_space = JCS_RGB;
+
 		// memory for the storage of each scanline
 		jpeg_calc_output_dimensions(&jpeg_info);
 
@@ -231,7 +240,6 @@ int jpeg_read_bitmap(const char *real_filename, ubyte *image_data, ubyte * /*pal
 			// code is used in its original state
 			// NOTE: assumes only one scanline is being read at a time. If
 			// multiple lines are read this needs updating
-			// also note that this doesn't deal with jpegs that are greyscale
 			JSAMPLE tmp;
 			for (int k = 2; k < size; k += 3) {
 				tmp = buffer[0][k - 2];
